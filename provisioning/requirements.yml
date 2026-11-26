@@ -1,0 +1,13 @@
+# The Linux labs elsewhere in this course pull in the cyberrangecz "user-access" role to create
+# the student account. That role shells out to ansible.builtin.user/apt — Linux-only, not usable
+# here. Student account creation for both Windows hosts is handled directly in playbook.yml with
+# ansible.windows.win_user instead, so no external role is required.
+#
+# Collections (not roles) are required instead:
+collections:
+  - name: ansible.windows
+    version: ">=2.0.0"
+  - name: community.windows
+    version: ">=2.0.0"
+  - name: chocolatey.chocolatey
+    version: ">=1.5.0"

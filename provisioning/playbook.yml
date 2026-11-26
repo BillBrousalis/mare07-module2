@@ -1,0 +1,194 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Module 2 — Static Analysis (Windows)
+#    analysis : Windows Analysis VM — tooling installed, Defender disabled
+#    victim   : Victim VM           — holds the password-protected sample archive, nothing else
+#
+#  Tasks tagged [2.2] belong specifically to lesson 2.2 (VirusTotal). Untagged tasks are module-wide
+#  baseline (tool installs, Defender, accounts) that later lessons (2.3+) will build on without
+#  needing to repeat them. As lessons 2.3–2.6 are built, their own tagged task blocks get appended
+#  to the same two plays rather than standing up new hosts.
+#
+#  All Windows-module-specific download URLs below were checked live on 2026-11-26 (HTTP 200,
+#  correct file type, internal archive paths inspected) — see module2/README.md for how to
+#  re-verify them if this playbook is run much later and something 404s.
+# ─────────────────────────────────────────────────────────────────────────────
+
+- name: Analysis VM Initialization
+  hosts: analysis
+  vars:
+    tools_dir: C:\Tools
+
+  tasks:
+    # ── Baseline: allow scripted installs ──────────────────────────────────────
+    - name: Set PowerShell execution policy to allow local automation
+      ansible.windows.win_shell: Set-ExecutionPolicy Bypass -Scope LocalMachine -Force
+
+    - name: Bootstrap Chocolatey (official installer script)
+      ansible.windows.win_shell: |
+        Set-ExecutionPolicy Bypass -Scope Process -Force
+        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+        iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+      args:
+        creates: C:\ProgramData\chocolatey\bin\choco.exe
+
+    - name: Create the tools directory
+      ansible.windows.win_file:
+        path: "{{ tools_dir }}"
+        state: directory
+
+    # ── Packaged tools (Chocolatey has known-good, actively maintained packages) ─
+    - name: Install packaged tools via Chocolatey
+      chocolatey.chocolatey.win_chocolatey:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - 7zip                 # also needed here so the analyst can open the Victim VM's archive
+        - python3
+        - notepadplusplus
+        - hxd                  # hex editor
+        - sysinternals         # full Sysinternals Suite (separate from the single pinned PsExec64.exe shipped as the lab sample — see 02-virustotal-lab/README)
+
+    # ── Portable tools with no package-manager presence: fetch + unzip directly ─
+    # Internal archive layout for each was inspected before writing this (not assumed):
+    #   pestudio.zip                     -> pestudio\pestudio.exe
+    #   die_win64_portable_3.10_x64.zip  -> die.exe / diec.exe at archive root (flat)
+    #   floss-v3.2.0-windows.zip         -> floss.exe at archive root (flat)
+    #   exiftool-13.64_64.zip            -> exiftool-13.64_64\exiftool(-k).exe (needs renaming)
+    - name: Download portable analysis tools
+      ansible.windows.win_get_url:
+        url: "{{ item.url }}"
+        dest: "C:\\Windows\\Temp\\{{ item.file }}"
+      loop:
+        - { url: "https://www.winitor.com/tools/pestudio/current/pestudio.zip", file: "pestudio.zip" }
+        - { url: "https://github.com/horsicq/Detect-It-Easy/releases/download/Beta/die_win64_portable_3.10_x64.zip", file: "die.zip" }
+        - { url: "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-windows.zip", file: "floss.zip" }
+        - { url: "https://sourceforge.net/projects/exiftool/files/exiftool-13.64_64.zip/download", file: "exiftool.zip" }
+      loop_control:
+        label: "{{ item.file }}"
+
+    - name: Extract portable analysis tools
+      community.windows.win_unzip:
+        src: "C:\\Windows\\Temp\\{{ item.file }}"
+        dest: "{{ tools_dir }}\\{{ item.name }}"
+      loop:
+        - { file: "pestudio.zip", name: "PEStudio" }
+        - { file: "die.zip",      name: "DIE" }
+        - { file: "floss.zip",    name: "FLOSS" }
+        - { file: "exiftool.zip", name: "exiftool" }
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: "exiftool: find the versioned subfolder exiftool.zip extracted into"
+      ansible.windows.win_find:
+        paths: "{{ tools_dir }}\\exiftool"
+        file_patterns: "exiftool-*"
+        file_type: directory
+      register: exiftool_subdir
+
+    - name: "exiftool: rename exiftool(-k).exe to exiftool.exe (drops the pause-on-double-click behavior, standard setup step)"
+      ansible.windows.win_command: >-
+        cmd.exe /c rename "{{ exiftool_subdir.files[0].path }}\exiftool(-k).exe" exiftool.exe
+      when: exiftool_subdir.files | length > 0
+      args:
+        creates: "{{ exiftool_subdir.files[0].path }}\\exiftool.exe"
+
+    # ── CFF Explorer (NTCore Explorer Suite) — installer exe, not a zip ─────────
+    - name: Download NTCore Explorer Suite (CFF Explorer) installer
+      ansible.windows.win_get_url:
+        url: "https://ntcore.com/files/ExplorerSuite.exe"
+        dest: "C:\\Windows\\Temp\\ExplorerSuite.exe"
+
+    # NOTE: silent-install switches below (/VERYSILENT /SUPPRESSMSGBOXES /NORESTART) are the
+    # standard Inno Setup flags and are expected to work, but were not confirmed against this
+    # exact installer from this (non-Windows) authoring environment — verify on first real deploy.
+    - name: Install CFF Explorer silently
+      ansible.windows.win_package:
+        path: "C:\\Windows\\Temp\\ExplorerSuite.exe"
+        arguments: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+        product_id: CFF Explorer
+        state: present
+
+    # ── Disable Windows Defender ─────────────────────────────────────────────
+    # Two independent mechanisms, since either alone can be insufficient depending on build:
+    - name: Disable Windows Defender via policy registry key
+      ansible.windows.win_regedit:
+        path: HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender
+        name: DisableAntiSpyware
+        data: 1
+        type: dword
+        state: present
+
+    - name: Disable real-time/IOAV/script-scanning via Set-MpPreference
+      ansible.windows.win_shell: |
+        Set-MpPreference -DisableRealtimeMonitoring $true
+        Set-MpPreference -DisableIOAVProtection $true
+        Set-MpPreference -DisableScriptScanning $true
+      ignore_errors: true   # fails loudly (and harmlessly) if Tamper Protection is on — see note below
+
+    # KNOWN LIMITATION: if Tamper Protection is on, none of the above actually takes effect and
+    # Set-MpPreference errors out — Tamper Protection cannot be disabled remotely/via script on
+    # current Windows builds, only through the Windows Security GUI or an MDM/GPO policy baked
+    # into the base image itself. If Defender is still active after this play runs, that's where
+    # to look — bake Tamper-Protection-off into the base_box image rather than fighting it here.
+
+    # ── Student account ──────────────────────────────────────────────────────
+    - name: Create the student account
+      ansible.windows.win_user:
+        name: user
+        password: Password123
+        password_never_expires: true
+        groups:
+          - Administrators
+        state: present
+
+    # ── [2.2] Flag checker ───────────────────────────────────────────────────
+    # Feed it the two hashes computed from the Victim VM's archive; on a correct pair it prints
+    # the completion flag. It does not reveal either expected hash on a wrong answer.
+    - name: "[2.2] Deploy the flag checker"
+      ansible.windows.win_copy:
+        src: ../02-virustotal-lab/assets/check_flag.py
+        dest: "{{ tools_dir }}\\check_flag.py"
+
+- name: Victim VM Initialization
+  hosts: victim
+  vars:
+    sample_archive_password: infected   # convention borrowed from public malware-sample sharing (MalwareBazaar et al.)
+
+  tasks:
+    # ── Just enough to open the archive — nothing else ───────────────────────
+    - name: Set PowerShell execution policy to allow local automation
+      ansible.windows.win_shell: Set-ExecutionPolicy Bypass -Scope LocalMachine -Force
+
+    - name: Download 7-Zip installer directly (no Chocolatey on this host — keep it minimal)
+      ansible.windows.win_get_url:
+        url: "https://www.7-zip.org/a/7z2409-x64.exe"
+        dest: "C:\\Windows\\Temp\\7zip-installer.exe"
+
+    # NOTE: 7-Zip's own installer uses these NSIS-style silent switches per its documented usage;
+    # not re-verified against this exact build number from this authoring environment.
+    - name: Install 7-Zip silently
+      ansible.windows.win_package:
+        path: "C:\\Windows\\Temp\\7zip-installer.exe"
+        arguments: /S
+        product_id: 7-Zip
+        state: present
+
+    - name: Create the student account
+      ansible.windows.win_user:
+        name: user
+        password: Password123
+        password_never_expires: true
+        groups:
+          - Administrators
+        state: present
+
+    # ── [2.2] Deploy the password-protected sample archive ──────────────────
+    - name: "[2.2] Create the student's Desktop directory"
+      ansible.windows.win_file:
+        path: C:\Users\user\Desktop
+        state: directory
+
+    - name: "[2.2] Copy the password-protected sample archive to the student's Desktop"
+      ansible.windows.win_copy:
+        src: ../02-virustotal-lab/assets/samples.7z
+        dest: C:\Users\user\Desktop\samples.7z

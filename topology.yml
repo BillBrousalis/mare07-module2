@@ -1,0 +1,59 @@
+name: mare07-module2
+# Windows module — unlike the Linux labs elsewhere in this course, both hosts here are Windows.
+#
+# NOTE ON base_box.image / mgmt_protocol / mgmt_user:
+# Every reference topology.yml we have (OSINT-module1-7, cadmus-labs) only ever provisions Linux
+# hosts (ubuntu-noble-x86_64 / xubuntu-noble-x86_64, mgmt_protocol: ssh, mgmt_user: ubuntu). There
+# is no confirmed Windows example to copy from on this platform. The values below are a reasonable
+# extrapolation (winrm is the standard Ansible transport for Windows; "Administrator" is the
+# default local admin on a vanilla Windows Server base image) but the exact `image` string must be
+# checked against whatever Windows base boxes actually exist in the platform's catalog before this
+# is deployed for real — if the image name is wrong, VM creation fails immediately and obviously,
+# so this is safe to try and correct, not a silent risk.
+hosts:
+  - name: analysis
+    # GUI + half a dozen installed tools (PEStudio, DIE, FLOSS, exiftool, CFF Explorer, Sysinternals,
+    # 7-Zip, Python, Notepad++, HxD) — sized above the Linux lab VMs in this course for that reason.
+    flavor: c4_r8_d60
+    base_box:
+      image: windows-server-2022-x86_64   # VERIFY against platform catalog
+      mgmt_user: Administrator
+      mgmt_protocol: winrm
+    hidden: false
+  - name: victim
+    # Holds only the password-protected sample archive. No analysis tooling — deliberately minimal.
+    flavor: c2_r4_d40
+    base_box:
+      image: windows-server-2022-x86_64   # VERIFY against platform catalog
+      mgmt_user: Administrator
+      mgmt_protocol: winrm
+    hidden: false
+routers:
+  - name: router
+    flavor: standard.small
+    base_box:
+      image: ubuntu-noble-x86_64
+      mgmt_user: ubuntu
+      mgmt_protocol: ssh
+    hidden: false
+networks:
+  - name: lan
+    cidr: 192.168.20.0/24
+    accessible_by_user: true
+    hidden: false
+wan:
+  name: internet-connection
+  cidr: 10.10.20.0/24
+net_mappings:
+  - host: analysis
+    network: lan
+    ip: 192.168.20.10
+  - host: victim
+    network: lan
+    ip: 192.168.20.20
+router_mappings:
+  - router: router
+    network: lan
+    ip: 192.168.20.1
+
+groups: []
