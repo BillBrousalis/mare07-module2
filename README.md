@@ -36,9 +36,10 @@ control and can change independently of anything here.
 
 ## Known unverified items (flagged deliberately, not silently assumed)
 
-- `topology.yml`'s `base_box.image` value for both Windows hosts is a naming-convention guess
-  extrapolated from the Linux examples elsewhere in this course — there is no confirmed Windows
-  example to copy. Check it against the platform's actual base box catalog before deploying.
+- `topology.yml`'s `base_box.image` (`windows-11-x86_64`) is a real entry from the platform's
+  actual catalog, confirmed 2026-11-26 — not a guess. `mgmt_user: Administrator` and
+  `mgmt_protocol: winrm` are still an assumption, since that catalog listing only gave image name/
+  build date/GUI flag/size, not credentials or transport — check both before deploying.
 - The silent-install switches for the NTCore Explorer Suite and 7-Zip installers are each
   product's documented convention, not confirmed against the exact files, from a non-Windows
   authoring environment.

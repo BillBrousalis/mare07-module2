@@ -1,32 +1,35 @@
 name: mare07-module2
 # Windows module — unlike the Linux labs elsewhere in this course, both hosts here are Windows.
 #
-# NOTE ON base_box.image / mgmt_protocol / mgmt_user:
-# Every reference topology.yml we have (OSINT-module1-7, cadmus-labs) only ever provisions Linux
-# hosts (ubuntu-noble-x86_64 / xubuntu-noble-x86_64, mgmt_protocol: ssh, mgmt_user: ubuntu). There
-# is no confirmed Windows example to copy from on this platform. The values below are a reasonable
-# extrapolation (winrm is the standard Ansible transport for Windows; "Administrator" is the
-# default local admin on a vanilla Windows Server base image) but the exact `image` string must be
-# checked against whatever Windows base boxes actually exist in the platform's catalog before this
-# is deployed for real — if the image name is wrong, VM creation fails immediately and obviously,
-# so this is safe to try and correct, not a silent risk.
+# base_box.image values below are real entries from this platform's actual catalog (confirmed
+# 2026-11-26), not a guess — windows-11-x86_64 was picked over the windows-server-2019/2025
+# options because both hosts here play a desktop/GUI role (an analyst workstation and an
+# end-user's machine), not a server role, and over windows-10-x86_64 as the more current client OS.
+#
+# mgmt_user / mgmt_protocol are still an assumption, not confirmed from this catalog listing
+# (which only gave image name / build date / GUI flag / size, not credentials): "Administrator"
+# is the conventional default local admin on a vanilla Windows image, and winrm is the standard
+# Ansible transport for Windows — check both against this platform's actual Windows onboarding
+# docs before deploying.
 hosts:
   - name: analysis
     # GUI + half a dozen installed tools (PEStudio, DIE, FLOSS, exiftool, CFF Explorer, Sysinternals,
     # 7-Zip, Python, Notepad++, HxD) — sized above the Linux lab VMs in this course for that reason.
     flavor: c4_r8_d60
     base_box:
-      image: windows-server-2022-x86_64   # VERIFY against platform catalog
-      mgmt_user: Administrator
-      mgmt_protocol: winrm
+      image: windows-11-x86_64
+      mgmt_user: Administrator   # VERIFY
+      mgmt_protocol: winrm        # VERIFY
     hidden: false
   - name: victim
     # Holds only the password-protected sample archive. No analysis tooling — deliberately minimal.
-    flavor: c2_r4_d40
+    # Disk bumped to d60 (from d40): the windows-11-x86_64 base box itself is ~29.5GB, which left
+    # too little headroom at d40 once Windows's own working space/updates are accounted for.
+    flavor: c2_r4_d60
     base_box:
-      image: windows-server-2022-x86_64   # VERIFY against platform catalog
-      mgmt_user: Administrator
-      mgmt_protocol: winrm
+      image: windows-11-x86_64
+      mgmt_user: Administrator   # VERIFY
+      mgmt_protocol: winrm        # VERIFY
     hidden: false
 routers:
   - name: router
