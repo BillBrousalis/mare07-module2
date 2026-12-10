@@ -47,6 +47,7 @@
         - notepadplusplus
         - hxd                  # hex editor
         - sysinternals         # full Sysinternals Suite (separate from the single pinned PsExec64.exe shipped as the lab sample — see 02-virustotal-lab/README)
+        - upx                  # [2.3]/[2.6] — unpacking is a legitimate static step (upx -d never executes the payload)
 
     # ── Portable tools with no package-manager presence: fetch + unzip directly ─
     # Internal archive layout for each was inspected before writing this (not assumed):
@@ -141,13 +142,33 @@
           - Administrators
         state: present
 
-    # ── [2.2] Flag checker ───────────────────────────────────────────────────
-    # Feed it the two hashes computed from the Victim VM's archive; on a correct pair it prints
-    # the completion flag. It does not reveal either expected hash on a wrong answer.
-    - name: "[2.2] Deploy the flag checker"
+    # ── [2.2]–[2.6] Flag checkers ────────────────────────────────────────────
+    # One check_flag.py per lesson, each self-contained: feed it the values that lesson's own
+    # static analysis is supposed to recover, and on a correct answer it prints that lesson's
+    # flag. None of them reveal their expected values on a wrong answer.
+    - name: "[2.2]-[2.6] Deploy each lesson's flag checker"
       ansible.windows.win_copy:
-        src: ../02-virustotal-lab/assets/check_flag.py
-        dest: "{{ tools_dir }}\\check_flag.py"
+        src: "../{{ item.dir }}/assets/check_flag.py"
+        dest: "{{ tools_dir }}\\check_flag_{{ item.lesson }}.py"
+      loop:
+        - { dir: "02-virustotal-lab",                    lesson: "2.2" }
+        - { dir: "03-non-malicious-static-analysis-lab",  lesson: "2.3" }
+        - { dir: "04-cryptanalysis-lab",                  lesson: "2.4" }
+        - { dir: "05-xor-ransomware-static-lab",          lesson: "2.5" }
+        - { dir: "06-capstone",                           lesson: "2.6" }
+      loop_control:
+        label: "{{ item.lesson }}"
+
+    # ── [2.4] CyberChef (standalone build — works with the Analysis VM offline) ─
+    - name: "[2.4] Download CyberChef"
+      ansible.windows.win_get_url:
+        url: "https://github.com/gchq/CyberChef/releases/download/v11.6.0/CyberChef_f464d62c7c943cda9749a765932a7548ba9bfb16.zip"
+        dest: "C:\\Windows\\Temp\\cyberchef.zip"
+
+    - name: "[2.4] Extract CyberChef (entry point: CyberChef_v11.6.0.html, confirmed by inspecting the archive)"
+      community.windows.win_unzip:
+        src: "C:\\Windows\\Temp\\cyberchef.zip"
+        dest: "{{ tools_dir }}\\CyberChef"
 
 - name: Victim VM Initialization
   hosts: victim
@@ -182,13 +203,30 @@
           - Administrators
         state: present
 
-    # ── [2.2] Deploy the password-protected sample archive ──────────────────
-    - name: "[2.2] Create the student's Desktop directory"
+    # ── [2.2]–[2.6] Deploy each lesson's sample(s) into its own Desktop subfolder ─
+    # One subfolder per lesson (not everything loose on the Desktop) so five lessons' worth of
+    # archives/files don't collide or get confused with each other.
+    - name: "[2.2]-[2.6] Create one Desktop subfolder per lesson"
       ansible.windows.win_file:
-        path: C:\Users\user\Desktop
+        path: "C:\\Users\\user\\Desktop\\{{ item }}"
         state: directory
+      loop: ["2.2", "2.3", "2.4", "2.5", "2.6"]
 
-    - name: "[2.2] Copy the password-protected sample archive to the student's Desktop"
+    - name: "[2.2]/[2.3]/[2.5]/[2.6] Copy each lesson's password-protected sample archive"
       ansible.windows.win_copy:
-        src: ../02-virustotal-lab/assets/samples.7z
-        dest: C:\Users\user\Desktop\samples.7z
+        src: "../{{ item.dir }}/assets/samples.7z"
+        dest: "C:\\Users\\user\\Desktop\\{{ item.lesson }}\\samples.7z"
+      loop:
+        - { dir: "02-virustotal-lab",                   lesson: "2.2" }
+        - { dir: "03-non-malicious-static-analysis-lab", lesson: "2.3" }
+        - { dir: "05-xor-ransomware-static-lab",         lesson: "2.5" }
+        - { dir: "06-capstone",                          lesson: "2.6" }
+      loop_control:
+        label: "{{ item.lesson }}"
+
+    # 2.4 ships one plaintext file, not a password-protected archive — there's nothing in it
+    # worth gating behind a password, it's already ciphertext.
+    - name: "[2.4] Copy the ciphertext file"
+      ansible.windows.win_copy:
+        src: ../04-cryptanalysis-lab/assets/transmission.txt
+        dest: C:\Users\user\Desktop\2.4\transmission.txt

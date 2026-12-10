@@ -2,7 +2,7 @@
 
 ## Step 1 — Extract the archive
 
-On the Victim VM, double-click `samples.7z` on the Desktop. Enter the password `infected`. Two
+On the Victim VM, double-click `samples.7z` in the `Desktop\2.2\` folder. Enter the password `infected`. Two
 files come out:
 
 - `eicar_test.txt` — a 68-byte text file
@@ -34,7 +34,7 @@ Results:
 On the **Analysis VM**:
 
 ```
-python C:\Tools\check_flag.py 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f 8f63a763f6d71fa88bf0cceefe647ab5724836db9b9402f8ecdb0d21741a5bfd
+python C:\Tools\check_flag_2.2.py 275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f 8f63a763f6d71fa88bf0cceefe647ab5724836db9b9402f8ecdb0d21741a5bfd
 ```
 
 ```

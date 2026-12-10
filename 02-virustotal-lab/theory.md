@@ -85,7 +85,7 @@ you compute yourself from the file in front of you).
 
 ## What You'll Actually Do
 
-1. On the **Victim VM**, extract the password-protected archive on the Desktop (password:
+1. On the **Victim VM**, extract the password-protected archive in `Desktop\2.2\` (password:
    `infected` — this convention comes directly from how public malware-sample repositories package
    real samples; it's not meant to stop a determined attacker, it's meant to stop the file from
    being silently auto-scanned/touched by something before a human decides to look at it).

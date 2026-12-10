@@ -1,7 +1,7 @@
 # Module 2.2 Lab — VirusTotal
 ## Questions & Answer Key
 
-Archive on the Victim VM's Desktop: `samples.7z`, password `infected`. Contains two files.
+Archive in `Desktop\2.2\` on the Victim VM: `samples.7z`, password `infected`. Contains two files.
 
 A note on how this answer key is built: F1 and F2/F3 have a fixed, verifiable expected value
 (the flag, and a hash you can recompute yourself). F4–F8 depend on VirusTotal's live report,
@@ -14,7 +14,7 @@ string match against a report snapshot.
 **F1 — Completion flag**
 
 > Extract the archive, compute the SHA-256 of both files, then run
-> `C:\Tools\check_flag.py <hash1> <hash2>` on the Analysis VM (either order). What flag does it
+> `C:\Tools\check_flag_2.2.py <hash1> <hash2>` on the Analysis VM (either order). What flag does it
 > print?
 
 - **Expected answer:** `FLAG{275a021b_8f63a763}`
