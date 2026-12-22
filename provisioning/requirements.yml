@@ -6,7 +6,7 @@ roles:
     scm: git
     version: v1.0.0
 
-# No Chocolatey collection — every Windows tool in this module is installed via win_get_url +
+# No Chocolatey collection - every Windows tool in this module is installed via win_get_url +
 # win_unzip/win_package directly, matching the pattern confirmed working on this platform in
 # github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam (which also never bootstraps Chocolatey).
 collections:

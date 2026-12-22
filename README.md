@@ -8,6 +8,14 @@ topology.yml                        analysis (Windows, tools + Defender off) + v
 provisioning/
   playbook.yml                      one playbook for both hosts; tasks tagged [2.x] belong to that lesson
   requirements.yml                  role: ansible-role-user-access-windows; collections: ansible.windows, community.windows
+  group_vars/all.yml                lab_name: mare07-module2
+
+samples/Module2/                    what actually gets deployed to the Victim VM's Desktop
+  02-virustotal-lab/                CHALLENGE.md + samples.7z + check_flag.py
+  03-non-malicious-static-analysis-lab/   CHALLENGE.md + samples.7z + check_flag.py
+  04-cryptanalysis-lab/             CHALLENGE.md + transmission.txt + check_flag.py
+  05-xor-ransomware-static-lab/     CHALLENGE.md + samples.7z + check_flag.py
+  06-capstone/                      CHALLENGE.md + samples.7z + check_flag.py
 
 01-static-analysis-examples/
   theory.md                         PE format, hashing/fingerprinting, strings, entropy — no lab
@@ -20,63 +28,69 @@ provisioning/
 
   (each of the five lesson folders above follows the same shape:)
   theory.md
-  Questions_Answers.md              F1 is always the completion flag; F2+ are supporting questions
-  Solution.md
-  assets/
-    samples.7z (or a plain file for 2.4)   password: infected where applicable
-    check_flag.py                   deployed to the Analysis VM as C:\Tools\check_flag_2.N.py
+  Questions_Answers.md              full answer key — instructor-only, NOT deployed to any VM
+  Solution.md                       instructor-only, NOT deployed to any VM
+  assets/                           authoring source — raw files + the built samples.7z/check_flag.py.
+                                     NOT what gets deployed; samples/Module2/ (above) is a copy of
+                                     just the deployable pieces, kept in sync by hand. tools/verify_*.py
+                                     reads from here, not from samples/Module2/.
   tools/
     verify_*.py                     instructor-only, NOT deployed — re-derives everything in
                                      assets/ from scratch, confirms it still matches check_flag.py
 ```
 
-On the Victim VM, every lesson's sample(s) land in their own `Desktop\2.N\` subfolder (not all
-loose on the Desktop) so five lessons' worth of files don't collide. On the Analysis VM, every
-lesson's flag checker lands in `C:\Tools\` as `check_flag_2.N.py` — one script per lesson, each
-self-contained.
+On the Victim VM, every lesson's `CHALLENGE.md` + sample(s) land in their own `Desktop\2.N\`
+subfolder (not all loose on the Desktop) so five lessons' worth of files don't collide. On the
+Analysis VM, every lesson's flag checker lands in `C:\Tools\` as `check_flag_2.N.py` — one script
+per lesson, each self-contained.
 
-## Changes made after comparing against a confirmed-working repo on this platform
+**`assets/` vs `samples/Module2/`, and why both exist:** mirrors the split seen in
+`github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam` between their `private/` (authoring/
+instructor material) and `samples/` (what provisioning actually copies to the VM). `assets/` is
+where samples were built and where `tools/verify_*.py` checks them; `samples/Module2/` is a
+plain copy of only the files a student should actually receive (plus a new `CHALLENGE.md`, which
+is this repo's one genuinely new piece — the lab questions themselves were never being deployed
+anywhere a student would see them before this; they only existed in this repo's own
+`Questions_Answers.md`, off the VM). If you edit anything in a lesson's `assets/`, re-copy the
+matching file into `samples/Module2/<lesson>/` by hand — there's no build step that does this
+automatically yet.
 
-`github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam` (Module 4 of this same course, different
-author) is known to register and deploy successfully on this platform. Diffing against it
-surfaced several real gaps, now fixed:
+## Second pass: more differences found against the working reference repo
 
-- **Added `variables.yml`** at the repo root — the working reference repo has one
-  (`variables: {type: text}`); ours had none at all. Unconfirmed whether this was the actual
-  cause of the "Definition with these parameters already exists" error, but it's a genuine
-  structural gap between a working repo and this one, so it's fixed regardless.
-- **Fixed `mgmt_user`** in `topology.yml`: was guessed as `Administrator` (flagged at the time as
-  an unverified assumption); the reference repo proves the real convention on this platform is
-  `mgmt_user: windows`.
-- **Account creation now goes through the `ansible-role-user-access-windows` role**
-  (github.com/andpara/ansible-role-user-access-windows), the same role the reference repo uses,
-  instead of hand-rolled `ansible.windows.win_user` tasks.
-- **Dropped Chocolatey entirely.** The reference repo never bootstraps it — every Windows tool is
-  installed via `win_get_url` + `win_unzip`/`win_package` directly. We matched that: 7-Zip and
-  Python 3 are now installed from their official installers, Notepad++ switched to its portable
-  zip, Sysinternals Suite and UPX are now fetched directly from Microsoft/GitHub instead of via
-  Chocolatey packages. **HxD was dropped** rather than replaced — nothing in any lesson actually
-  references it by name, and Chocolatey was its only source.
-- **Added `wait_for_connection` pre_tasks** to both plays (matching the reference exactly:
-  `delay: 0, sleep: 10, timeout: 900`) — without this, tasks could start running before the WinRM
-  listener on a freshly-created VM is actually up.
-- **`gather_facts: false`** set explicitly on both plays, matching the reference's Windows-host
-  convention.
-- **Defender disabling is now more thorough**, matching the reference's fuller approach:
-  `Add-MpPreference` exclusion paths as a backup, registry keys under
-  `...\Windows Defender\Real-Time Protection\` (not just the top-level `DisableAntiSpyware` key),
-  and a verification task that reports `Get-MpComputerStatus` back so a failed disable is visible
-  in the playbook run output instead of silent.
-- **Added a `win_path` task** for Sysinternals and UPX — both are called bare (`strings`, `upx`)
-  in the lab `Solution.md` files, and Chocolatey had been implicitly putting them on PATH; now
-  that installation is direct-unzip, PATH has to be set explicitly or those commands would fail to
-  resolve.
+After the first round of fixes (role-based account creation, dropping Chocolatey,
+`wait_for_connection`, fuller Defender handling — see git history), the registration error was
+still occurring. Diffing further against
+`github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam` turned up two more concrete gaps, now fixed:
 
-None of this is confirmed to fix the exact registration error — that error's wording still points
-at a platform-side duplicate-definition conflict, which needs checking in the Sandbox Agenda UI
-itself (does a Sandbox Definition for this URL already exist from an earlier attempt?). But all of
-the above are real, concrete correctness gaps regardless, found by diffing against a repo that is
-known to work on this same platform.
+- **Our YAML files were not pure ASCII; theirs are.** `file topology.yml` reported "Unicode
+  text, UTF-8" on ours vs. plain "ASCII text" on the reference repo's. The cause: typographic
+  em-dashes (`—`), box-drawing characters (`─`) used in comment banners, and similar Unicode
+  punctuation scattered through `topology.yml`, `playbook.yml`, and `requirements.yml`. All four
+  of this module's top-level YAML files (`topology.yml`, `variables.yml`,
+  `provisioning/playbook.yml`, `provisioning/requirements.yml`) are now verified pure ASCII
+  (`file` confirms it, and each still parses as valid YAML). Whether this specific encoding
+  mismatch is what the platform's registration step actually chokes on is unconfirmed — but it's
+  a real, measurable difference between a working repo and ours, so it's fixed regardless of
+  whether it's the root cause.
+- **Added `provisioning/group_vars/all.yml`** with `lab_name: mare07-module2`, matching the
+  reference repo's own `group_vars/all.yml` (`lab_name: cadmus-mare07-purpleteam`). Their own
+  `playbook.yml` never actually references `lab_name` in any task — so if this matters, it's
+  being read by the *platform itself* (not Ansible) as part of registering/naming the Sandbox
+  Definition, which is exactly the kind of thing that could produce a "Definition with these
+  parameters already exists" collision if it's missing and the platform falls back to deriving a
+  name some other way that collides with an existing registration. This is speculative — I don't
+  have access to the platform to confirm it — but it's cheap to add and matches a real,
+  structural difference between the two repos.
+- **Restructured to add a top-level `samples/Module2/` tree**, matching the reference repo's own
+  top-level `samples/` directory (which their `playbook.yml` copies wholesale to each VM's
+  Desktop). This is now what `playbook.yml` actually deploys from, instead of reaching into each
+  lesson's own `assets/` folder directly.
+
+None of this is guaranteed to resolve "Definition with these parameters already exists" — that
+wording still reads like a platform-side duplicate-registration conflict (same URL, or the same
+derived name, already registered from an earlier attempt), which can only really be confirmed by
+checking the Sandbox Agenda UI itself for an existing definition pointing at this repo. Everything
+above is real, verified-correct infrastructure work either way.
 
 ## Re-verifying tool download URLs
 
@@ -123,6 +137,9 @@ asset is ever rebuilt.
   reference repo invokes it, not confirmed by reading that role's own source — if the role's
   actual variable names differ, this will fail loudly (undefined variable / role default used
   instead) rather than silently misconfiguring the account.
+- Whether `lab_name` in `group_vars/all.yml` or the `samples/` top-level directory actually
+  matter to the platform's registration process is unconfirmed — both were added because a
+  known-working repo has them and ours didn't, not because either has been proven necessary.
 
 ## What's verified, not guessed
 
@@ -130,4 +147,5 @@ Every hash, marker string, recovered key, and flag referenced across all six of 
 `Questions_Answers.md`/`Solution.md`/`check_flag_*.py` files was generated and checked directly
 against the actual shipped files — never recalled from memory or typed by hand into two places
 and trusted to match. Each lesson's `tools/verify_*.py` re-derives everything from scratch; run
-the relevant one after touching anything in that lesson's `assets/`.
+the relevant one after touching anything in that lesson's `assets/` — and remember to re-copy the
+matching file into `samples/Module2/<lesson>/` afterward, since that copy isn't automatic.

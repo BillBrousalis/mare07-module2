@@ -1,7 +1,7 @@
-# ─────────────────────────────────────────────────────────────────────────────
-#  Module 2 — Static Analysis (Windows)
-#    analysis : Windows Analysis VM — tooling installed, Defender disabled
-#    victim   : Victim VM           — holds the password-protected sample archive, nothing else
+# -----------------------------------------------------------------------------
+#  Module 2 - Static Analysis (Windows)
+#    analysis : Windows Analysis VM - tooling installed, Defender disabled
+#    victim   : Victim VM           - holds the password-protected sample archive, nothing else
 #
 #  Tasks tagged [2.2]-[2.6] belong specifically to that lesson. Untagged tasks are module-wide
 #  baseline (tool installs, Defender, accounts) that every lesson builds on without needing to
@@ -14,9 +14,9 @@
 #  tasks, and wait_for_connection pre_tasks before anything else runs.
 #
 #  All Windows-module-specific download URLs below were re-checked live on 2026-12-22 (HTTP 200,
-#  correct file type, internal archive paths inspected) — see module2/README.md for how to
+#  correct file type, internal archive paths inspected) - see module2/README.md for how to
 #  re-verify them if this playbook is run much later and something 404s.
-# ─────────────────────────────────────────────────────────────────────────────
+# -----------------------------------------------------------------------------
 
 - name: Analysis VM Initialization
   hosts: analysis
@@ -47,7 +47,7 @@
         path: "{{ tools_dir }}"
         state: directory
 
-    # ── 7-Zip (direct installer — also needed here so the analyst can open the Victim VM's archive) ─
+    # -- 7-Zip (direct installer - also needed here so the analyst can open the Victim VM's archive) -
     - name: Download 7-Zip installer
       ansible.windows.win_get_url:
         url: "https://www.7-zip.org/a/7z2409-x64.exe"
@@ -62,13 +62,13 @@
         product_id: 7-Zip
         state: present
 
-    # ── Python 3 (official installer — PrependPath puts python.exe on PATH for us) ──
+    # -- Python 3 (official installer - PrependPath puts python.exe on PATH for us) --
     - name: Download Python 3.13.1 installer
       ansible.windows.win_get_url:
         url: "https://www.python.org/ftp/python/3.13.1/python-3.13.1-amd64.exe"
         dest: "C:\\Windows\\Temp\\python-installer.exe"
 
-    # NOTE: no product_id given — the official python.org installer's registry DisplayName isn't
+    # NOTE: no product_id given - the official python.org installer's registry DisplayName isn't
     # a stable short string to match against, so this isn't perfectly idempotent (a re-run will
     # invoke the installer again, which itself no-ops/repairs rather than erroring). Acceptable
     # for a provisioning playbook; not re-verified against this exact build from this
@@ -79,7 +79,7 @@
         arguments: /quiet InstallAllUsers=1 PrependPath=1 Include_test=0
         state: present
 
-    # ── Portable tools with no package-manager presence: fetch + unzip directly ─
+    # -- Portable tools with no package-manager presence: fetch + unzip directly -
     # Internal archive layout for each was inspected before writing this (not assumed):
     #   pestudio.zip                      -> pestudio\pestudio.exe
     #   die_win64_portable_3.10_x64.zip   -> die.exe / diec.exe at archive root (flat)
@@ -142,7 +142,7 @@
           - "{{ tools_dir }}\\UPX\\upx-5.3.1-win64"
         state: present
 
-    # ── CFF Explorer (NTCore Explorer Suite) — installer exe, not a zip ─────────
+    # -- CFF Explorer (NTCore Explorer Suite) - installer exe, not a zip ---------
     - name: Download NTCore Explorer Suite (CFF Explorer) installer
       ansible.windows.win_get_url:
         url: "https://ntcore.com/files/ExplorerSuite.exe"
@@ -150,7 +150,7 @@
 
     # NOTE: silent-install switches below (/VERYSILENT /SUPPRESSMSGBOXES /NORESTART) are the
     # standard Inno Setup flags and are expected to work, but were not confirmed against this
-    # exact installer from this (non-Windows) authoring environment — verify on first real deploy.
+    # exact installer from this (non-Windows) authoring environment - verify on first real deploy.
     - name: Install CFF Explorer silently
       ansible.windows.win_package:
         path: "C:\\Windows\\Temp\\ExplorerSuite.exe"
@@ -158,9 +158,9 @@
         product_id: CFF Explorer
         state: present
 
-    # ── Disable Windows Defender ─────────────────────────────────────────────
+    # -- Disable Windows Defender ---------------------------------------------
     # This VM is where samples get statically inspected and occasionally (2.1's worked examples
-    # aside) sit on disk unpacked — real-time scanning would otherwise flag/quarantine course
+    # aside) sit on disk unpacked - real-time scanning would otherwise flag/quarantine course
     # material that is deliberately built to look suspicious. Several independent mechanisms,
     # since any single one can be insufficient depending on the build:
     - name: Disable Defender real-time protection and sample submission
@@ -171,7 +171,7 @@
         Set-MpPreference -DisableBehaviorMonitoring $true
         Set-MpPreference -MAPSReporting Disabled
         Set-MpPreference -SubmitSamplesConsent NeverSend
-      ignore_errors: true   # fails loudly (and harmlessly) if Tamper Protection is on — see note below
+      ignore_errors: true   # fails loudly (and harmlessly) if Tamper Protection is on - see note below
 
     - name: Exclude the tools/course directories from Defender
       ansible.windows.win_shell: |
@@ -218,13 +218,18 @@
       ansible.builtin.debug:
         msg: "{{ defender_status.stdout_lines | default(['(status unavailable)']) }}"
 
-    # ── [2.2]-[2.6] Flag checkers ────────────────────────────────────────────
+    # -- [2.2]-[2.6] Flag checkers --------------------------------------------
     # One check_flag.py per lesson, each self-contained: feed it the values that lesson's own
     # static analysis is supposed to recover, and on a correct answer it prints that lesson's
     # flag. None of them reveal their expected values on a wrong answer.
+    #
+    # Sourced from ../samples/Module2/<lesson>/ (the top-level samples tree, mirroring
+    # github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam's convention), not from each lesson's
+    # own assets/ folder directly. assets/ stays the authoring source used by tools/verify_*.py;
+    # samples/Module2/ is the deployment copy.
     - name: "[2.2]-[2.6] Deploy each lesson's flag checker"
       ansible.windows.win_copy:
-        src: "../{{ item.dir }}/assets/check_flag.py"
+        src: "../samples/Module2/{{ item.dir }}/check_flag.py"
         dest: "{{ tools_dir }}\\check_flag_{{ item.lesson }}.py"
       loop:
         - { dir: "02-virustotal-lab",                    lesson: "2.2" }
@@ -235,7 +240,7 @@
       loop_control:
         label: "{{ item.lesson }}"
 
-    # ── [2.4] CyberChef (standalone build — works with the Analysis VM offline) ─
+    # -- [2.4] CyberChef (standalone build - works with the Analysis VM offline) -
     - name: "[2.4] Download CyberChef"
       ansible.windows.win_get_url:
         url: "https://github.com/gchq/CyberChef/releases/download/v11.6.0/CyberChef_f464d62c7c943cda9749a765932a7548ba9bfb16.zip"
@@ -267,7 +272,7 @@
       user_access_admin: true
 
   tasks:
-    # ── Just enough to open the archive — nothing else ───────────────────────
+    # -- Just enough to open the archive - nothing else -----------------------
     - name: Set PowerShell execution policy to allow local automation
       ansible.windows.win_shell: Set-ExecutionPolicy Bypass -Scope LocalMachine -Force
 
@@ -285,7 +290,14 @@
         product_id: 7-Zip
         state: present
 
-    # ── [2.2]-[2.6] Deploy each lesson's sample(s) into its own Desktop subfolder ─
+    # -- [2.2]-[2.6] Deploy each lesson's sample(s) + CHALLENGE.md into its own Desktop subfolder -
+    # Sourced from ../samples/Module2/<lesson>/ (the top-level samples tree, mirroring
+    # github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam's convention of one shared samples/
+    # directory that provisioning copies onto the victim's Desktop) rather than each lesson's own
+    # assets/ folder directly. CHALLENGE.md is what actually puts the task in front of the
+    # student on the VM itself - the full theory/Q&A/Solution markdown lives in this git repo for
+    # instructors, but was never being deployed anywhere a student would see it.
+    #
     # One subfolder per lesson (not everything loose on the Desktop) so five lessons' worth of
     # archives/files don't collide or get confused with each other.
     - name: "[2.2]-[2.6] Create one Desktop subfolder per lesson"
@@ -294,9 +306,22 @@
         state: directory
       loop: ["2.2", "2.3", "2.4", "2.5", "2.6"]
 
+    - name: "[2.2]-[2.6] Copy each lesson's CHALLENGE.md"
+      ansible.windows.win_copy:
+        src: "../samples/Module2/{{ item.dir }}/CHALLENGE.md"
+        dest: "C:\\Users\\user\\Desktop\\{{ item.lesson }}\\CHALLENGE.md"
+      loop:
+        - { dir: "02-virustotal-lab",                    lesson: "2.2" }
+        - { dir: "03-non-malicious-static-analysis-lab",  lesson: "2.3" }
+        - { dir: "04-cryptanalysis-lab",                  lesson: "2.4" }
+        - { dir: "05-xor-ransomware-static-lab",          lesson: "2.5" }
+        - { dir: "06-capstone",                           lesson: "2.6" }
+      loop_control:
+        label: "{{ item.lesson }}"
+
     - name: "[2.2]/[2.3]/[2.5]/[2.6] Copy each lesson's password-protected sample archive"
       ansible.windows.win_copy:
-        src: "../{{ item.dir }}/assets/samples.7z"
+        src: "../samples/Module2/{{ item.dir }}/samples.7z"
         dest: "C:\\Users\\user\\Desktop\\{{ item.lesson }}\\samples.7z"
       loop:
         - { dir: "02-virustotal-lab",                   lesson: "2.2" }
@@ -306,9 +331,9 @@
       loop_control:
         label: "{{ item.lesson }}"
 
-    # 2.4 ships one plaintext file, not a password-protected archive — there's nothing in it
+    # 2.4 ships one plaintext file, not a password-protected archive - there's nothing in it
     # worth gating behind a password, it's already ciphertext.
     - name: "[2.4] Copy the ciphertext file"
       ansible.windows.win_copy:
-        src: ../04-cryptanalysis-lab/assets/transmission.txt
+        src: ../samples/Module2/04-cryptanalysis-lab/transmission.txt
         dest: C:\Users\user\Desktop\2.4\transmission.txt
