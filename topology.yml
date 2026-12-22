@@ -6,20 +6,20 @@ name: mare07-module2
 # options because both hosts here play a desktop/GUI role (an analyst workstation and an
 # end-user's machine), not a server role, and over windows-10-x86_64 as the more current client OS.
 #
-# mgmt_user / mgmt_protocol are still an assumption, not confirmed from this catalog listing
-# (which only gave image name / build date / GUI flag / size, not credentials): "Administrator"
-# is the conventional default local admin on a vanilla Windows image, and winrm is the standard
-# Ansible transport for Windows — check both against this platform's actual Windows onboarding
-# docs before deploying.
+# mgmt_user: windows / mgmt_protocol: winrm — confirmed against a known-working repo on this same
+# platform (github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam), which uses windows-server-2019
+# with mgmt_user: windows. Earlier versions of this file guessed "Administrator", which that
+# reference repo disproves — "windows" is the actual convention here, not a per-image default.
 hosts:
   - name: analysis
     # GUI + half a dozen installed tools (PEStudio, DIE, FLOSS, exiftool, CFF Explorer, Sysinternals,
-    # 7-Zip, Python, Notepad++, HxD) — sized above the Linux lab VMs in this course for that reason.
+    # 7-Zip, Python, Notepad++, UPX, CyberChef) — sized above the Linux lab VMs in this course for
+    # that reason.
     flavor: c4_r8_d60
     base_box:
       image: windows-11-x86_64
-      mgmt_user: Administrator   # VERIFY
-      mgmt_protocol: winrm        # VERIFY
+      mgmt_user: windows
+      mgmt_protocol: winrm
     hidden: false
   - name: victim
     # Holds only the password-protected sample archive. No analysis tooling — deliberately minimal.
@@ -28,8 +28,8 @@ hosts:
     flavor: c2_r4_d60
     base_box:
       image: windows-11-x86_64
-      mgmt_user: Administrator   # VERIFY
-      mgmt_protocol: winrm        # VERIFY
+      mgmt_user: windows
+      mgmt_protocol: winrm
     hidden: false
 routers:
   - name: router
