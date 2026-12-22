@@ -1,15 +1,17 @@
 name: mare07-module2
 # Windows module - unlike the Linux labs elsewhere in this course, both hosts here are Windows.
 #
-# base_box.image values below are real entries from this platform's actual catalog (confirmed
-# 2026-11-26), not a guess - windows-11-x86_64 was picked over the windows-server-2019/2025
-# options because both hosts here play a desktop/GUI role (an analyst workstation and an
-# end-user's machine), not a server role, and over windows-10-x86_64 as the more current client OS.
+# base_box.image: windows-server-2019-x86_64, NOT windows-11-x86_64. An earlier version of this
+# file used windows-11-x86_64 ("desktop role fits an analyst workstation/end-user machine better
+# than a server role" - reasonable-sounding, but wrong in practice). On an actual deploy attempt,
+# both Windows hosts registered fine but then timed out after ~1600s waiting for WinRM (port
+# 5986) to answer at all - a connection timeout, not an auth failure, meaning the VM never got
+# WinRM reachable in time. The Linux hosts in the same run came up fine. windows-server-2019 is
+# what the confirmed-working reference repo on this platform uses
+# (github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam) - this platform's Windows automation has
+# evidently been validated against the Server image, not necessarily the desktop one.
 #
-# mgmt_user: windows / mgmt_protocol: winrm - confirmed against a known-working repo on this same
-# platform (github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam), which uses windows-server-2019
-# with mgmt_user: windows. Earlier versions of this file guessed "Administrator", which that
-# reference repo disproves - "windows" is the actual convention here, not a per-image default.
+# mgmt_user: windows / mgmt_protocol: winrm - also confirmed against that same reference repo.
 hosts:
   - name: analysis
     # GUI + half a dozen installed tools (PEStudio, DIE, FLOSS, exiftool, CFF Explorer, Sysinternals,
@@ -17,17 +19,18 @@ hosts:
     # that reason.
     flavor: c4_r8_d60
     base_box:
-      image: windows-11-x86_64
+      image: windows-server-2019-x86_64
       mgmt_user: windows
       mgmt_protocol: winrm
     hidden: false
   - name: victim
     # Holds only the password-protected sample archive. No analysis tooling - deliberately minimal.
-    # Disk bumped to d60 (from d40): the windows-11-x86_64 base box itself is ~29.5GB, which left
-    # too little headroom at d40 once Windows's own working space/updates are accounted for.
-    flavor: c2_r4_d60
+    # Flavor matched to analysis (c4_r8_d60) rather than kept smaller: an underpowered VM taking
+    # too long to finish booting/enabling WinRM is a plausible contributor to the same timeout
+    # described above, and this matches what the reference repo gives its one Windows host.
+    flavor: c4_r8_d60
     base_box:
-      image: windows-11-x86_64
+      image: windows-server-2019-x86_64
       mgmt_user: windows
       mgmt_protocol: winrm
     hidden: false

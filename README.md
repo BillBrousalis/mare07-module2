@@ -55,6 +55,30 @@ anywhere a student would see them before this; they only existed in this repo's 
 matching file into `samples/Module2/<lesson>/` by hand — there's no build step that does this
 automatically yet.
 
+## Third pass: registration succeeded, then the Windows hosts timed out
+
+After the second round of fixes (pure-ASCII YAML, `group_vars/all.yml`, the `samples/Module2/`
+restructure — see below), the Sandbox Definition registration error stopped happening entirely —
+the platform's own provisioning actually ran, successfully brought up `router`/`man`/`proxy-jump`
+(all Linux), and then failed waiting ~1600s for **both** Windows hosts (`analysis`, `victim`) to
+answer on WinRM (port 5986) at all — a connection timeout, not an authentication or content
+error. Neither Windows VM ever became reachable within that window.
+
+Fixed: `topology.yml`'s `base_box.image` was `windows-11-x86_64` on both hosts (chosen earlier on
+"desktop role fits better than server" reasoning); switched to `windows-server-2019-x86_64` on
+both, matching the confirmed-working reference repo exactly. This platform's Windows automation
+has evidently been validated against the Server image specifically — the desktop one may simply
+never have been exercised this way. Also bumped `victim`'s flavor from `c2_r4_d60` to `c4_r8_d60`
+(matching `analysis` and the reference repo's own sizing for its one Windows host), since an
+underpowered VM taking too long to finish booting/enabling WinRM is a plausible contributor to
+the same class of timeout.
+
+Not yet confirmed whether this fully resolves the timeout — it's the most concrete, evidence-backed
+fix available (a working repo uses this exact image+sizing; ours didn't), but if it still times
+out, the next thing to check is whether WinRM needs to be explicitly enabled by a first-boot
+script baked into the base_box image itself, which would be a platform-side fix, not something
+`topology.yml`/`playbook.yml` can reach.
+
 ## Second pass: more differences found against the working reference repo
 
 After the first round of fixes (role-based account creation, dropping Chocolatey,
