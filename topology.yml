@@ -11,7 +11,12 @@ name: mare07-module2
 # (github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam) - this platform's Windows automation has
 # evidently been validated against the Server image, not necessarily the desktop one.
 #
-# mgmt_user: windows / mgmt_protocol: winrm - also confirmed against that same reference repo.
+# mgmt_user: windows / mgmt_protocol: winrm was confirmed against that same reference repo, but
+# two full build attempts still timed out waiting ~1600s for WinRM (port 5986) to answer on both
+# Windows hosts. The platform administrator was consulted directly and said to try
+# mgmt_protocol: ssh instead - the platform's own pre-flight reachability check apparently uses
+# this field, separately from how Ansible later connects to run the actual playbook (win_* tasks
+# still rely on WinRM/PSRP under the hood regardless of this setting).
 hosts:
   - name: analysis
     # GUI + half a dozen installed tools (PEStudio, DIE, FLOSS, exiftool, CFF Explorer, Sysinternals,
@@ -21,7 +26,7 @@ hosts:
     base_box:
       image: windows-server-2019-x86_64
       mgmt_user: windows
-      mgmt_protocol: winrm
+      mgmt_protocol: ssh
     hidden: false
   - name: victim
     # Holds only the password-protected sample archive. No analysis tooling - deliberately minimal.
@@ -32,7 +37,7 @@ hosts:
     base_box:
       image: windows-server-2019-x86_64
       mgmt_user: windows
-      mgmt_protocol: winrm
+      mgmt_protocol: ssh
     hidden: false
 routers:
   - name: router
