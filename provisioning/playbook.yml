@@ -124,7 +124,7 @@
     - name: "exiftool: find the versioned subfolder exiftool.zip extracted into"
       ansible.windows.win_find:
         paths: "{{ tools_dir }}\\exiftool"
-        file_patterns: "exiftool-*"
+        patterns: "exiftool-*"
         file_type: directory
       register: exiftool_subdir
 
