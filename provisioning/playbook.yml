@@ -164,23 +164,38 @@
     # -- Disable Windows Defender ---------------------------------------------
     # This VM is where samples get statically inspected and occasionally (2.1's worked examples
     # aside) sit on disk unpacked - real-time scanning would otherwise flag/quarantine course
-    # material that is deliberately built to look suspicious. Several independent mechanisms,
-    # since any single one can be insufficient depending on the build:
-    - name: Disable Defender real-time protection and sample submission
+    # material that is deliberately built to look suspicious.
+    #
+    # ORDER MATTERS. Defender must be confirmed off BEFORE any sample lands on disk, which is
+    # exactly why the flag-checker/sample-deploy tasks run after this block, not before it.
+    #
+    # Tamper Protection note (why there is no "disable tamper protection" task): Tamper Protection
+    # cannot be turned off remotely - no supported API, CIM method, or registry value for it, by
+    # design it requires a local interactive admin in the Windows Security UI, or an Intune/MDM
+    # policy. A live build confirmed this the hard way: Set-MpPreference failed outright
+    # (CreateProcessW Access is denied, Win32ErrorCode 5) and the registry-policy keys below
+    # "succeeded" (changed: true) but did nothing - Get-MpComputerStatus still reported
+    # RealTimeProtectionEnabled=True afterward. On Server 2019 the clean, supported,
+    # reboot-persistent answer is to remove the Defender *feature* entirely - that sidesteps
+    # Tamper Protection rather than fighting it (confirmed working on this same platform/image by
+    # github.com/Panagiotis-INS/CADMUS-MARE07-PurpleTeam's wvvm play). Registry policy and
+    # Set-MpPreference are kept as a fallback for images where feature removal isn't offered.
+    - name: Remove Windows Defender feature (Server 2019 - clean, persistent)
       ansible.windows.win_shell: |
-        Set-MpPreference -DisableRealtimeMonitoring $true
-        Set-MpPreference -DisableIOAVProtection $true
-        Set-MpPreference -DisableScriptScanning $true
-        Set-MpPreference -DisableBehaviorMonitoring $true
-        Set-MpPreference -MAPSReporting Disabled
-        Set-MpPreference -SubmitSamplesConsent NeverSend
-      ignore_errors: true   # fails loudly (and harmlessly) if Tamper Protection is on - see note below
-
-    - name: Exclude the tools/course directories from Defender
-      ansible.windows.win_shell: |
-        Add-MpPreference -ExclusionPath 'C:\Tools'
-        Add-MpPreference -ExclusionPath 'C:\Users\user\Desktop'
-      ignore_errors: true
+        $ErrorActionPreference = 'Stop'
+        $f = Get-WindowsFeature -Name Windows-Defender -ErrorAction SilentlyContinue
+        if ($null -eq $f) {
+            "Windows-Defender feature not present on this SKU - skipping"
+            exit 0
+        }
+        if ($f.Installed) {
+            Uninstall-WindowsFeature -Name Windows-Defender -ErrorAction Continue | Out-String
+        } else {
+            "Windows-Defender feature already absent"
+        }
+      register: defender_feature
+      changed_when: "'Success' in defender_feature.stdout or 'Remove' in defender_feature.stdout"
+      failed_when: false
 
     - name: Disable Defender via registry policy (survives reboot)
       ansible.windows.win_regedit:
@@ -188,7 +203,6 @@
         name: DisableAntiSpyware
         data: 1
         type: dword
-        state: present
 
     - name: Disable Defender real-time policy keys (survives reboot)
       ansible.windows.win_regedit:
@@ -196,26 +210,91 @@
         name: "{{ item }}"
         data: 1
         type: dword
-        state: present
       loop:
         - DisableRealtimeMonitoring
         - DisableBehaviorMonitoring
         - DisableIOAVProtection
         - DisableScriptScanning
+        - DisableOnAccessProtection
+        - DisableScanOnRealtimeEnable
 
-    # KNOWN LIMITATION: if Tamper Protection is on, none of the above actually takes effect and
-    # the Set-MpPreference calls no-op without error. Tamper Protection cannot be disabled
-    # remotely/via script on current Windows builds, only through the Windows Security GUI or an
-    # MDM/GPO policy baked into the base image itself.
+    - name: Disable Defender real-time protection and sample submission
+      ansible.windows.win_shell: |
+        $ErrorActionPreference = 'Continue'
+        # If the feature was removed, the cmdlet may not exist at all.
+        if (-not (Get-Command Set-MpPreference -ErrorAction SilentlyContinue)) {
+            "Set-MpPreference unavailable (Defender removed) - nothing to do"
+            exit 0
+        }
+        # Individual calls are wrapped: a single TP-blocked call must not abort the rest of the
+        # block (this is what produced rc=2 / Win32ErrorCode 5 on a live build).
+        $calls = @(
+            { Set-MpPreference -DisableRealtimeMonitoring $true },
+            { Set-MpPreference -DisableIOAVProtection $true },
+            { Set-MpPreference -DisableScriptScanning $true },
+            { Set-MpPreference -DisableBehaviorMonitoring $true },
+            { Set-MpPreference -MAPSReporting Disabled },
+            { Set-MpPreference -SubmitSamplesConsent NeverSend },
+            { Set-MpPreference -DisableBlockAtFirstSeen $true }
+        )
+        foreach ($c in $calls) {
+            try { & $c } catch { "WARN: $($_.Exception.Message)" }
+        }
+      changed_when: true
+      failed_when: false
+
+    - name: Exclude the tools/course directories from Defender
+      ansible.windows.win_shell: |
+        $ErrorActionPreference = 'Continue'
+        if (-not (Get-Command Add-MpPreference -ErrorAction SilentlyContinue)) {
+            "Add-MpPreference unavailable (Defender removed) - nothing to do"
+            exit 0
+        }
+        foreach ($p in @('{{ tools_dir }}','C:\Users\user\Desktop')) {
+            try { Add-MpPreference -ExclusionPath $p -ErrorAction Stop } catch { "WARN path $p : $($_.Exception.Message)" }
+        }
+      changed_when: true
+      failed_when: false
+
+    # Guarded so a re-run on an already-clean host does not bounce the box every time.
+    - name: Reboot analysis VM to apply Defender removal
+      ansible.windows.win_reboot:
+        reboot_timeout: 900
+        connect_timeout: 60
+        pre_reboot_delay: 5
+      when: defender_feature.changed | default(false)
+
     - name: Verify Defender is actually off
       ansible.windows.win_shell: |
-        $s = Get-MpComputerStatus
-        "RealTimeProtectionEnabled=$($s.RealTimeProtectionEnabled)"
-        "BehaviorMonitorEnabled=$($s.BehaviorMonitorEnabled)"
-        "IoavProtectionEnabled=$($s.IoavProtectionEnabled)"
+        $ErrorActionPreference = 'SilentlyContinue'
+        $feature = Get-WindowsFeature -Name Windows-Defender
+        if ($feature) { "FeatureInstalled=$($feature.Installed)" } else { "FeatureInstalled=N/A" }
+        if (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) {
+            $s = Get-MpComputerStatus
+            "RealTimeProtectionEnabled=$($s.RealTimeProtectionEnabled)"
+            "BehaviorMonitorEnabled=$($s.BehaviorMonitorEnabled)"
+            "IoavProtectionEnabled=$($s.IoavProtectionEnabled)"
+            "AntivirusEnabled=$($s.AntivirusEnabled)"
+        } else {
+            "MpComputerStatus=unavailable (Defender removed)"
+        }
+        $svc = Get-Service -Name WinDefend -ErrorAction SilentlyContinue
+        if ($svc) { "WinDefendService=$($svc.Status)" } else { "WinDefendService=absent" }
       register: defender_status
       changed_when: false
       failed_when: false
+
+    - name: Assert Defender is actually off before samples are staged
+      ansible.builtin.assert:
+        that:
+          - "'RealTimeProtectionEnabled=False' in defender_status.stdout or 'MpComputerStatus=unavailable' in defender_status.stdout"
+        fail_msg: >-
+          Defender real-time protection is STILL ENABLED on analysis. Samples must not be staged
+          on a protected host. Status: {{ defender_status.stdout_lines | default(['(status unavailable)']) }}
+          If Tamper Protection is the cause, it must be switched off by a local admin in Windows
+          Security > Virus & threat protection > Manage settings, or via local policy / MDM. It
+          cannot be done over WinRM.
+        success_msg: "Defender is off - safe to stage samples."
 
     - name: Report Defender state
       ansible.builtin.debug:
@@ -276,9 +355,10 @@
 
   tasks:
     # -- Just enough to open the archive - nothing else -----------------------
-    - name: Set PowerShell execution policy to allow local automation
-      ansible.windows.win_shell: Set-ExecutionPolicy Bypass -Scope LocalMachine -Force
-
+    # No explicit Set-ExecutionPolicy here either, for the same reason as the Analysis play above:
+    # the effective policy on this image is already Unrestricted via Group Policy, which is already
+    # more permissive than Bypass, and the task fails outright because a more-specific-scope policy
+    # overrides it.
     - name: Download 7-Zip installer directly (keep this host minimal)
       ansible.windows.win_get_url:
         url: "https://www.7-zip.org/a/7z2409-x64.exe"
