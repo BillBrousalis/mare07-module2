@@ -39,9 +39,12 @@
       user_access_admin: true
 
   tasks:
-    - name: Set PowerShell execution policy to allow local automation
-      ansible.windows.win_shell: Set-ExecutionPolicy Bypass -Scope LocalMachine -Force
-
+    # No explicit Set-ExecutionPolicy here: a live build on this platform's windows-server-2019-x86_64
+    # image showed the effective policy is already "Unrestricted" via a Group Policy baked into the
+    # base image, at a scope above LocalMachine. That's already more permissive than the Bypass this
+    # task used to try to set, and the attempt itself fails (non-zero exit) precisely because a more
+    # specific-scope policy is overriding it - so the task could never succeed as written, and was
+    # unnecessary anyway.
     - name: Create the tools directory
       ansible.windows.win_file:
         path: "{{ tools_dir }}"
