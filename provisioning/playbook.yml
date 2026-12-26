@@ -269,8 +269,13 @@
         $ErrorActionPreference = 'SilentlyContinue'
         $feature = Get-WindowsFeature -Name Windows-Defender
         if ($feature) { "FeatureInstalled=$($feature.Installed)" } else { "FeatureInstalled=N/A" }
-        if (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) {
-            $s = Get-MpComputerStatus
+        # Get-Command only proves the cmdlet still exists, not that calling it works - once the
+        # feature is removed the underlying engine is gone and the call itself fails silently
+        # under SilentlyContinue, leaving $s null. Call it and check the result, not just whether
+        # the cmdlet is present.
+        $s = $null
+        try { $s = Get-MpComputerStatus -ErrorAction Stop } catch { $s = $null }
+        if ($s) {
             "RealTimeProtectionEnabled=$($s.RealTimeProtectionEnabled)"
             "BehaviorMonitorEnabled=$($s.BehaviorMonitorEnabled)"
             "IoavProtectionEnabled=$($s.IoavProtectionEnabled)"
